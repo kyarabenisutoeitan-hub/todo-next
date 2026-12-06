@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+/* 明るい画面に固定（文字と背景の差をはっきり保つため） */
+:root {
+  color-scheme: light;
+}
+
+body {
+  background: #f1f5f9;
+  color: #0f172a;
+  /* 日本語が読みやすい、パソコンとスマホに入っている文字 */
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+}
