@@ -19,16 +19,20 @@ export default function TodoApp() {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  // 直前に消したもの（「元に戻す」に使う）
-  const [deleted, setDeleted] = useState<{ todo: Todo; index: number } | null>(null);
+  // 画面の下に出すお知らせ（追加・削除したことを伝える）。削除のときは「元に戻す」に使う情報も持つ
+  const [notice, setNotice] = useState<{
+    id: number;
+    message: string;
+    undo?: { todo: Todo; index: number };
+  } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // 「元に戻す」の案内は 6 秒で消す
+  // お知らせは、元に戻せるものは 6 秒、それ以外は 3 秒で消す
   useEffect(() => {
-    if (!deleted) return;
-    const timer = setTimeout(() => setDeleted(null), 6000);
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), notice.undo ? 6000 : 3000);
     return () => clearTimeout(timer);
-  }, [deleted]);
+  }, [notice]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,6 +45,7 @@ export default function TodoApp() {
     add(title);
     setText("");
     setError("");
+    setNotice({ id: Date.now(), message: `「${shorten(title)}」を追加しました` });
     // 続けて入力できるように、入力欄にカーソルを戻す
     inputRef.current?.focus();
   }
@@ -48,13 +53,17 @@ export default function TodoApp() {
   function handleDelete(todo: Todo) {
     const index = todos?.findIndex((t) => t.id === todo.id) ?? 0;
     remove(todo.id);
-    setDeleted({ todo, index });
+    setNotice({
+      id: Date.now(),
+      message: `「${shorten(todo.title)}」を削除しました`,
+      undo: { todo, index },
+    });
   }
 
   function handleUndo() {
-    if (!deleted) return;
-    restore(deleted.todo, deleted.index);
-    setDeleted(null);
+    if (!notice?.undo) return;
+    restore(notice.undo.todo, notice.undo.index);
+    setNotice({ id: Date.now(), message: "元に戻しました" });
   }
 
   const list = todos ?? [];
@@ -75,7 +84,7 @@ export default function TodoApp() {
 
       {/* 追加の欄 */}
       <form onSubmit={handleSubmit} noValidate className="mb-6">
-        <label htmlFor="new-todo" className="mb-2 block text-sm font-semibold text-slate-800">
+        <label htmlFor="new-todo" className="mb-2 block text-base font-semibold text-slate-800">
           新しいやること
         </label>
         <div className="flex gap-2">
@@ -104,8 +113,19 @@ export default function TodoApp() {
             追加
           </button>
         </div>
-        <p id="new-todo-error" role="alert" className="mt-2 min-h-5 text-sm text-red-700">
-          {error}
+        {/* エラーは赤い色だけでなく「！」の印と文でも伝える */}
+        <p id="new-todo-error" role="alert" className="mt-2 flex min-h-6 items-center gap-2 text-base text-red-700">
+          {error && (
+            <>
+              <span
+                aria-hidden="true"
+                className="flex size-5 shrink-0 items-center justify-center rounded-full bg-red-700 text-xs font-bold text-white"
+              >
+                !
+              </span>
+              {error}
+            </>
+          )}
         </p>
       </form>
 
@@ -118,17 +138,19 @@ export default function TodoApp() {
               type="button"
               onClick={() => setFilter(f.key)}
               aria-pressed={filter === f.key}
-              className={`h-10 rounded-md px-4 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              className={`flex h-11 items-center gap-1 rounded-md px-3 text-base font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:px-4 ${
                 filter === f.key
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-700 hover:text-slate-900"
               }`}
             >
+              {/* 選んでいるものは色だけでなく✓の印でも分かるようにする */}
+              {filter === f.key && <span aria-hidden="true">✓</span>}
               {f.label}
             </button>
           ))}
         </div>
-        <p className="text-sm text-slate-700" aria-live="polite">
+        <p className="text-base text-slate-700">
           {todos === null ? " " : `残り ${activeCount} 件 ／ 全部で ${list.length} 件`}
         </p>
       </div>
@@ -161,7 +183,7 @@ export default function TodoApp() {
                 type="button"
                 onClick={() => handleDelete(todo)}
                 aria-label={`「${todo.title}」を削除`}
-                className="flex h-11 shrink-0 items-center rounded-lg px-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                className="flex h-11 shrink-0 items-center rounded-lg px-3 text-base font-semibold text-red-700 transition-colors hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
               >
                 削除
               </button>
@@ -177,30 +199,37 @@ export default function TodoApp() {
             onClick={() => {
               if (window.confirm(`完了した ${doneCount} 件をまとめて削除します。よろしいですか？`)) {
                 clearDone();
+                setNotice({ id: Date.now(), message: `完了した ${doneCount} 件を削除しました` });
               }
             }}
-            className="h-11 rounded-lg px-3 text-sm font-semibold text-slate-700 underline underline-offset-4 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            className="h-11 rounded-lg px-3 text-base font-semibold text-slate-700 underline underline-offset-4 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             完了したものをまとめて削除
           </button>
         </div>
       )}
 
-      {/* 削除したあとの「元に戻す」 */}
+      {/* 押したことが伝わるように、画面の下にお知らせを出す（削除のときは「元に戻す」つき） */}
       <div
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4"
       >
-        {deleted && (
-          <div className="pointer-events-auto flex items-center gap-4 rounded-xl bg-slate-900 py-2 pl-5 pr-2 text-white shadow-lg">
-            <span className="text-sm">「{shorten(deleted.todo.title)}」を削除しました</span>
-            <button
-              type="button"
-              onClick={handleUndo}
-              className="h-10 rounded-lg px-3 text-sm font-bold text-sky-300 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
-            >
-              元に戻す
-            </button>
+        {notice && (
+          <div
+            key={notice.id}
+            className="pointer-events-auto flex min-h-12 items-center gap-3 rounded-xl bg-slate-900 py-1 pl-5 pr-2 text-white shadow-lg"
+          >
+            <span aria-hidden="true" className="text-emerald-300">✓</span>
+            <span className="text-base">{notice.message}</span>
+            {notice.undo && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                className="h-11 rounded-lg px-3 text-base font-bold text-sky-300 underline underline-offset-4 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+              >
+                元に戻す
+              </button>
+            )}
           </div>
         )}
       </div>
