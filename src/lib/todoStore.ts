@@ -1,12 +1,29 @@
 // やることの保存係。ブラウザーの localStorage に保存するので、閉じても消えない
 import { useSyncExternalStore } from "react";
 
+// 分類。並びが優先順位（上ほど先にやる）
+export const CATEGORIES = [
+  { key: "hospital", label: "通院", icon: "🏥" },
+  { key: "school", label: "学校", icon: "🏫" },
+  { key: "salon", label: "サロン", icon: "💆" },
+  { key: "home", label: "家事", icon: "🏠" },
+  { key: "other", label: "その他", icon: "📌" },
+] as const;
+
+export type Category = (typeof CATEGORIES)[number]["key"];
+
 export type Todo = {
   id: string;
   title: string;
   done: boolean;
   createdAt: number;
+  category: Category; // 分類（前のデータにはないので、読みこむときに「その他」にする）
+  date: string; // 日付 "2026-12-15"。なければ ""
+  urgent: boolean; // ⚡急ぎ（いつもの順番より先にする）
 };
+
+// 追加するときに選ぶもの
+export type NewTodo = { title: string; category: Category; date: string; urgent: boolean };
 
 const STORAGE_KEY = "todo-next:todos";
 
@@ -21,13 +38,25 @@ function load(): Todo[] {
     if (!raw) return [];
     const data: unknown = JSON.parse(raw);
     if (!Array.isArray(data)) return [];
-    return data.filter(
-      (t): t is Todo =>
-        typeof t?.id === "string" &&
-        typeof t?.title === "string" &&
-        typeof t?.done === "boolean" &&
-        typeof t?.createdAt === "number",
-    );
+    const keys: string[] = CATEGORIES.map((c) => c.key);
+    return data
+      .filter(
+        (t) =>
+          typeof t?.id === "string" &&
+          typeof t?.title === "string" &&
+          typeof t?.done === "boolean" &&
+          typeof t?.createdAt === "number",
+      )
+      // 前の形（分類・日付・急ぎがない）のデータも使えるようにする
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        done: t.done,
+        createdAt: t.createdAt,
+        category: keys.includes(t.category) ? (t.category as Category) : "other",
+        date: typeof t.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : "",
+        urgent: t.urgent === true,
+      }));
   } catch {
     return [];
   }
@@ -75,10 +104,10 @@ export function useTodos() {
 
   return {
     todos,
-    add(title: string) {
+    add(item: NewTodo) {
       const todo: Todo = {
         id: crypto.randomUUID(),
-        title,
+        ...item,
         done: false,
         createdAt: Date.now(),
       };
@@ -86,6 +115,10 @@ export function useTodos() {
     },
     toggle(id: string) {
       save(getSnapshot().map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+    },
+    // ⚡急ぎの付け外し
+    toggleUrgent(id: string) {
+      save(getSnapshot().map((t) => (t.id === id ? { ...t, urgent: !t.urgent } : t)));
     },
     remove(id: string) {
       save(getSnapshot().filter((t) => t.id !== id));
